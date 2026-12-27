@@ -20,12 +20,18 @@ void Button::draw() const {
 
 void Touch::update() {
     constexpr std::uint32_t IGNORE_AFTER_CLEAR_MS = 300; // a double tap must not press the next screen too
+    constexpr std::uint32_t LIFTED_MS = 100;
     isNewPress = false;
     const pros::screen_touch_status_s_t touch = pros::screen::touch_status();
     if (touch.touch_status == pros::E_TOUCH_ERROR) return;
     const bool pressed = lastPressCount >= 0 && touch.press_count != lastPressCount;
     lastPressCount = touch.press_count;
-    if (!pressed || pros::millis() - clearTime < IGNORE_AFTER_CLEAR_MS) return;
+    // The press count can keep climbing while a finger stays down, so only the first press after
+    // the finger was off the screen counts. Otherwise a slow tap also presses the next screen.
+    const std::uint32_t now = pros::millis();
+    const bool wasLifted = now - lastTouchTime >= LIFTED_MS;
+    if (pressed || touch.touch_status != pros::E_TOUCH_RELEASED) lastTouchTime = now;
+    if (!pressed || !wasLifted || now - clearTime < IGNORE_AFTER_CLEAR_MS) return;
     isNewPress = true;
     startX = touch.x;
     startY = touch.y;

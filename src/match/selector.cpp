@@ -12,14 +12,23 @@ constexpr int BUTTON_WIDTH = 152;
 constexpr int TOP = 26;
 constexpr int GRID_HEIGHT = 168; // ends just above START and DRIVE
 
+static bool isTool(const Routine& routine) { return routine.timeLimitMs == 0; } // tuning and testing
+
+static int countRows(int buttons) { return (buttons + COLUMNS - 1) / COLUMNS; }
+
+// Match programs fill the top rows. Tools start on a row of their own, the third or lower.
 static Button getButton(int i, int selected) {
     const std::vector<Routine>& routines = getRoutines();
-    const int rows = std::max(3, (static_cast<int>(routines.size()) + COLUMNS - 1) / COLUMNS);
-    const int rowHeight = GRID_HEIGHT / rows;
-    const std::uint32_t fill = i == selected                  ? color::GREEN
-                               : routines[i].timeLimitMs > 0 ? color::BLUE
-                                                             : color::GRAY; // tuning and testing
-    return {GAP + (i % COLUMNS) * (BUTTON_WIDTH + GAP), TOP + (i / COLUMNS) * rowHeight,
+    const int tools = std::count_if(routines.begin(), routines.end(), isTool);
+    const int toolRow = std::max(2, countRows(static_cast<int>(routines.size()) - tools));
+    const int rowHeight = GRID_HEIGHT / std::max(3, toolRow + countRows(tools));
+
+    const bool tool = isTool(routines[i]);
+    const int toolsBefore = std::count_if(routines.begin(), routines.begin() + i, isTool);
+    const int place = tool ? toolsBefore : i - toolsBefore; // among its own kind
+    const int row = place / COLUMNS + (tool ? toolRow : 0);
+    const std::uint32_t fill = i == selected ? color::GREEN : tool ? color::GRAY : color::BLUE;
+    return {GAP + (place % COLUMNS) * (BUTTON_WIDTH + GAP), TOP + row * rowHeight,
             BUTTON_WIDTH, rowHeight - GAP, routines[i].name, fill};
 }
 

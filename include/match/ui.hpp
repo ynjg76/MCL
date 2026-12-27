@@ -34,6 +34,7 @@ class Touch {
         bool tapped(const Button& button) const { return isNewPress && button.contains(startX, startY); }
     private:
         std::int32_t lastPressCount = -1;
+        std::uint32_t lastTouchTime = 0;
         std::uint32_t clearTime = 0;
         int startX = 0, startY = 0;
         bool isNewPress = false;

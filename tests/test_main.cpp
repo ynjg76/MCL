@@ -294,6 +294,12 @@ static bool screenShows(const std::string& text) {
     return false;
 }
 
+static int heightOf(const std::string& label) {
+    for (const auto& [position, shown] : world.screen)
+        if (shown == label) return position.second;
+    return -1;
+}
+
 static bool textOverlaps() {
     constexpr int HEIGHT = 18;
     for (auto a = world.screen.begin(); a != world.screen.end(); ++a)
@@ -310,16 +316,20 @@ static bool textOverlaps() {
     return false;
 }
 
-// Touches the button with this label, wherever it is.
+// Touches the button with this label, wherever it is. A slow finger, on a screen that keeps
+// counting presses while it is down: every tap must still count only once.
 static void tap(const std::string& label) {
+    constexpr int REPEATS = 12, REPEAT_MS = 50;
     pros::delay(350);
     for (const auto& [position, shown] : world.screen) {
         if (shown != label) continue;
         world.touchX = position.first + 5;
         world.touchY = position.second + 5;
-        world.touchCount++;
         world.touching = true;
-        pros::delay(80);
+        for (int i = 0; i < REPEATS; i++) {
+            world.touchCount++;
+            pros::delay(REPEAT_MS);
+        }
         world.touching = false;
         pros::delay(200);
         return;
@@ -338,12 +348,15 @@ static void testTouch() {
     pros::delay(500);
     check(screenShows("hottest motor 57 C"), "menu shows the hottest motor");
     check(!textOverlaps(), "no overlapping text on the menu");
+    const int toolRow = heightOf("Tune Angular");
+    check(toolRow > heightOf("Empty") && toolRow == heightOf("Tune Lateral") && toolRow == heightOf("Sensor Test"),
+          "tools share a row below the match programs");
 
     tap("START");
     check(screenShows("STARTS IN 3"), "START counts down");
-    check(movementOver(2000) < 0.01, "nothing moves during the countdown");
+    check(movementOver(1000) < 0.01, "nothing moves during the countdown");
     tap("CANCEL");
-    check(movementOver(4000) < 0.01, "CANCEL stops it from starting");
+    check(movementOver(4000) < 0.01 && screenShows("START"), "CANCEL goes back to the menu and stays there");
 
     tap("Right");
     tap("START");
