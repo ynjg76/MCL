@@ -25,23 +25,15 @@ void Touch::update() {
     if (touch.touch_status == pros::E_TOUCH_ERROR) return;
     const bool pressed = lastPressCount >= 0 && touch.press_count != lastPressCount;
     lastPressCount = touch.press_count;
-    if (touch.touch_status == pros::E_TOUCH_RELEASED) isDown = false;
     if (!pressed || pros::millis() - clearTime < IGNORE_AFTER_CLEAR_MS) return;
     isNewPress = true;
-    isDown = touch.touch_status != pros::E_TOUCH_RELEASED;
-    pressTime = pros::millis();
     startX = touch.x;
     startY = touch.y;
 }
 
 void Touch::clear() {
     isNewPress = false;
-    isDown = false;
     clearTime = pros::millis();
-}
-
-bool Touch::heldFor(const Button& button, std::uint32_t ms) const {
-    return isDown && button.contains(startX, startY) && pros::millis() - pressTime >= ms;
 }
 
 } // namespace match

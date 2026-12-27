@@ -47,7 +47,7 @@ Do the parts in order. Each one depends on the one before it: PID can't fix bad 
 | Countdown | **CANCEL** | **A** |
 | Program running | **STOP** | **A** |
 | Stopped | **MENU** or **DRIVE** | **B** or **X** |
-| Driving | Hold **HOLD FOR MENU** for 1 second | None |
+| Driving | **MENU**, then **LEAVE** within 4 seconds (**KEEP DRIVING** cancels) | None |
 
 Blue programs are for matches and stop at their time limit. Gray programs are tools with no time limit.
 

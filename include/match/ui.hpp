@@ -32,14 +32,11 @@ class Touch {
         void update();
         void clear(); // forget the current touch, so it cannot press something on the next screen
         bool tapped(const Button& button) const { return isNewPress && button.contains(startX, startY); }
-        bool heldFor(const Button& button, std::uint32_t ms) const;
     private:
         std::int32_t lastPressCount = -1;
-        std::uint32_t pressTime = 0;
         std::uint32_t clearTime = 0;
         int startX = 0, startY = 0;
         bool isNewPress = false;
-        bool isDown = false;
 };
 
 } // namespace match

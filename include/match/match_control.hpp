@@ -15,7 +15,7 @@ namespace match {
 //     +--X (solo driving match)--> DRIVER                  +--B--> SELECT
 //
 // Every step also has a button on the brain screen. Tapping START counts down first
-// (COUNTDOWN), to get your hand clear. Holding MENU in DRIVER goes back to SELECT.
+// (COUNTDOWN), to get your hand clear. Tapping MENU then LEAVE in DRIVER goes back to SELECT.
 // Nothing can move in SELECT, COUNTDOWN or LOCKED.
 class MatchControl {
     public:
@@ -36,6 +36,7 @@ class MatchControl {
         void updateLocked();
         void enterDriver();
         void updateDriver();
+        void askToLeave(bool ask);
         bool canLeaveDriver() const;
         float getSeconds() const { return (pros::millis() - startTime) / 1000.0f; }
 
@@ -48,6 +49,8 @@ class MatchControl {
         std::uint32_t startTime = 0; // of the current phase
         float ranFor = 0; // seconds
         bool mustRestart = false; // a program had to be killed, so nothing else may be started
+        bool isAskingToLeave = false; // MENU was tapped in DRIVER
+        std::uint32_t askTime = 0;
         bool drawn = false;
 };
 

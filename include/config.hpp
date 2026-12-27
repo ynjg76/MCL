@@ -15,8 +15,8 @@ namespace config {
 
 // ------------------------------------------------------------------ drivetrain
 // Negative port = reversed. Order: 11W blue, 11W blue, 5.5W.
-inline constexpr std::array<std::int8_t, 3> LEFT_DRIVE_PORTS {-1, -2, -3}; // MEASURE
-inline constexpr std::array<std::int8_t, 3> RIGHT_DRIVE_PORTS {4, 5, 6}; // MEASURE
+inline constexpr std::array<std::int8_t, 3> LEFT_DRIVE_PORTS {-3, -2, -1};
+inline constexpr std::array<std::int8_t, 3> RIGHT_DRIVE_PORTS {8, 9, 10};
 inline constexpr std::uint8_t HALF_WATT_MOTOR_INDEX = 2; // position of the 5.5W motor in the lists above
 inline constexpr float DRIVE_RPM = 450; // 600 * 36 / 48
 inline constexpr float DRIVE_WHEEL_DIAMETER = 3.25;
@@ -24,20 +24,19 @@ inline constexpr float TRACK_WIDTH = 9.5; // left wheel center to right wheel ce
 inline constexpr float HORIZONTAL_DRIFT = 2; // LemLib's recommended value for an all-omni drive
 
 // ------------------------------------------------------------- odometry sensors
-inline constexpr std::uint8_t IMU_PORT = 7; // MEASURE
+inline constexpr std::uint8_t IMU_PORT = 5;
 inline constexpr std::uint8_t SECOND_IMU_PORT = 0; // 0 = not installed
-// scale = 3600 / (heading change shown after exactly 10 clockwise turns)
 inline constexpr float IMU_SCALE = 1.0; // MEASURE
 inline constexpr float SECOND_IMU_SCALE = 1.0;
 
 // Negative port = reversed. Pushing the robot FORWARD must increase y at heading 0.
-inline constexpr std::int8_t VERTICAL_ROTATION_PORT = 8; // MEASURE
+inline constexpr std::int8_t VERTICAL_ROTATION_PORT = 7;
 inline constexpr float VERTICAL_WHEEL_DIAMETER = 2.125; // VEX's current "2 inch" omni measures 2.125
-inline constexpr float VERTICAL_WHEEL_OFFSET = 0; // MEASURE: + if right of the tracking center
+inline constexpr float VERTICAL_WHEEL_OFFSET = -0.5;
 // Pushing the robot RIGHT must increase x at heading 0. If it decreases, flip the port sign.
-inline constexpr std::int8_t HORIZONTAL_ROTATION_PORT = 9; // MEASURE
+inline constexpr std::int8_t HORIZONTAL_ROTATION_PORT = -4; 
 inline constexpr float HORIZONTAL_WHEEL_DIAMETER = 2.25;
-inline constexpr float HORIZONTAL_WHEEL_OFFSET = -3; // MEASURE: + if in front of the tracking center
+inline constexpr float HORIZONTAL_WHEEL_OFFSET = 3.5;
 
 // ------------------------------------------------------------- distance sensors
 struct DistanceSensorConfig {
