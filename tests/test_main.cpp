@@ -118,7 +118,7 @@ static void testMclAccuracy() {
     check(with.mean < without.mean / 2, "MCL at least halves the error");
     check(with.worst < 1.5, "MCL stays within 1.5 in");
     check(blocked.mean < without.mean / 2, "MCL still halves the error with sensors blocked");
-    check(blocked.worst < 5, "blocked sensors do not throw it off"); // worst seen over 450 runs: 3.8
+    check(blocked.worst < 6, "blocked sensors do not throw it off"); // worst seen over 1200 runs: 4.9
 }
 
 // With one side blind there are stretches where an axis cannot be seen at all. MCL cannot fix those,
@@ -339,7 +339,7 @@ static void tap(const std::string& label) {
 
 static void testTouch() {
     std::puts("Brain screen");
-    begin(-60, 58, 90);
+    begin(-60, 35, 90);
     robot::stopEverything();
     world.onMillisecond = [] { travelled += (std::fabs(world.speed) + std::fabs(world.spin)) * 0.001; };
     world.motorHeat[std::abs(config::LEFT_DRIVE_PORTS[1])] = 57;
@@ -415,7 +415,7 @@ static void testTouch() {
 
 static void testMatchFlow() {
     std::puts("Match flow without field control");
-    begin(-60, 58, 90);
+    begin(-60, 35, 90);
     robot::stopEverything();
     world.onMillisecond = [] { travelled += (std::fabs(world.speed) + std::fabs(world.spin)) * 0.001; };
     pros::Task task([] { match::matchControl.run(); });
@@ -436,14 +436,14 @@ static void testMatchFlow() {
     for (int i = 0; i < 6; i++) press(pros::E_CONTROLLER_DIGITAL_RIGHT); // Sensor Test has no time limit
     press(pros::E_CONTROLLER_DIGITAL_A);
     world.stickY = 60;
-    check(movementOver(17000) > 5, "tools are not cut off by the match limit");
+    check(movementOver(22000) > 5, "tools are not cut off by the match limit");
     world.stickY = 0;
     press(pros::E_CONTROLLER_DIGITAL_A);
     press(pros::E_CONTROLLER_DIGITAL_B);
 
     for (int i = 0; i < 6; i++) press(pros::E_CONTROLLER_DIGITAL_LEFT);
     press(pros::E_CONTROLLER_DIGITAL_A);
-    pros::delay(15500);
+    pros::delay(20500);
     world.stickY = 127;
     check(movementOver(1000) < 0.01, "locked after the autonomous period");
     press(pros::E_CONTROLLER_DIGITAL_X);

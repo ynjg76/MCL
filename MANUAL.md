@@ -275,10 +275,10 @@ It's normal for one or two sensors to be ignored at any moment. The rollers, loa
 
 ```cpp
 // name, time limit, start pose {x, y, heading}, MCL, function
-{"Left", ALLIANCE, {-60, 58, 90}, true, leftSide},
+{"Left", ALLIANCE, {-60, 35, 90}, true, leftSide},
 ```
 
-Keep names to 14 letters. Use `ALLIANCE` for the 15 second auton and `SOLO` for the 60 second solo coding match.
+Keep names to 14 letters. Use `ALLIANCE` for the 20 second auton and `SOLO` for the 75 second solo coding match (manual v4.0).
 
 **The Left and Right paths are only short examples,** and Solo Coding is empty. Replace them with your own.
 

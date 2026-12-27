@@ -64,7 +64,7 @@ inline constexpr float FIELD_INNER_Y = 140.4;
 enum class Wall { POS_X, NEG_X, POS_Y, NEG_Y };
 
 // Stretches of wall where a beam may hit something mounted in front of the wall.
-// Read off manual v3.0 figure 1.5.1, so good to about an inch. Remove an entry if your
+// Read off the manual v4.0 field setting guide, so good to about an inch. Remove an entry if your
 // sensors sit clear above or below that object.
 struct WallMask {
         Wall wall;
@@ -73,12 +73,12 @@ struct WallMask {
 };
 
 inline constexpr std::array<WallMask, 12> WALL_MASKS {{
-    {Wall::POS_X, 0, 13.5},     {Wall::NEG_X, 0, 13.5}, // rollers
-    {Wall::POS_Y, 0, 13.5},     {Wall::NEG_Y, 0, 13.5},
-    {Wall::POS_X, 58.3, 4.5},   {Wall::POS_X, -58.3, 4.5}, // loaders
-    {Wall::NEG_X, 58.3, 4.5},   {Wall::NEG_X, -58.3, 4.5},
-    {Wall::POS_X, 35.1, 5.5},   {Wall::POS_X, -35.1, 5.5}, // cups that start against the wall
-    {Wall::NEG_X, 35.1, 5.5},   {Wall::NEG_X, -35.1, 5.5},
+    {Wall::POS_Y, 0, 13.5},     {Wall::NEG_Y, 0, 13.5}, // rollers
+    {Wall::POS_Y, -46.8, 13.5}, {Wall::NEG_Y, 46.8, 13.5},
+    {Wall::POS_X, 35.1, 4.5},   {Wall::POS_X, -35.1, 4.5}, // loaders
+    {Wall::NEG_X, 35.1, 4.5},   {Wall::NEG_X, -35.1, 4.5},
+    {Wall::POS_X, 58.5, 5.5},   {Wall::POS_X, -58.5, 5.5}, // cups that start against the wall
+    {Wall::NEG_X, 58.5, 5.5},   {Wall::NEG_X, -58.5, 5.5},
 }};
 
 // Goals, which grow taller as stacks are scored. Beams passing through one are ignored.
@@ -137,10 +137,10 @@ inline constexpr float MAX_WANDER = 72; // inches from the start before it abort
 } // namespace tuner
 
 // ------------------------------------------------------------------ match timing
-// Achieve manual v3.0: alliance autonomous = 15 s, solo coding match = 60 s, no field control.
+// Achieve manual v4.0: alliance autonomous = 20 s, solo coding match = 75 s, no field control.
 // The margin covers pressing start slightly after the match timer begins.
-inline constexpr int ALLIANCE_AUTON_MS = 15000;
-inline constexpr int SOLO_CODING_MS = 60000;
+inline constexpr int ALLIANCE_AUTON_MS = 20000;
+inline constexpr int SOLO_CODING_MS = 75000;
 inline constexpr int STOP_MARGIN_MS = 400;
 
 // ------------------------------------------------------------------ lift and claw

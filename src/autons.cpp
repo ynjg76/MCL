@@ -16,14 +16,14 @@ using robot::chassis;
 // EXAMPLE PATHS ONLY. They drive clear of the starting loader and stop.
 static void leftSide() 
 {
-    chassis.moveToPoint(-36, 58, 2000);
+    chassis.moveToPoint(-36, 35, 2000);
     chassis.turnToHeading(180, 1000);
     chassis.waitUntilDone();
 }
 
 static void rightSide() 
 {
-    chassis.moveToPoint(-36, -58, 2000);
+    chassis.moveToPoint(-36, -35, 2000);
     chassis.turnToHeading(0, 1000);
     chassis.waitUntilDone();
 }
@@ -40,9 +40,9 @@ const std::vector<Routine>& getRoutines() {
     constexpr int SOLO = config::SOLO_CODING_MS - config::STOP_MARGIN_MS;
     static const std::vector<Routine> routines {
         // name, time limit, start pose, MCL, function
-        {"Left", ALLIANCE, {-60, 58, 90}, true, leftSide},
-        {"Right", ALLIANCE, {-60, -58, 90}, true, rightSide},
-        {"Solo Coding", SOLO, {-60, 58, 90}, true, soloCoding},
+        {"Left", ALLIANCE, {-60, 35, 90}, true, leftSide},
+        {"Right", ALLIANCE, {-60, -35, 90}, true, rightSide},
+        {"Solo Coding", SOLO, {-60, 35, 90}, true, soloCoding},
         {"Empty", ALLIANCE, {0, 0, 0}, false, empty},
         {"Tune Angular", 0, {0, 0, 0}, false, tuner::tuneAngular},
         {"Tune Lateral", 0, {0, 0, 0}, false, tuner::tuneLateral},
