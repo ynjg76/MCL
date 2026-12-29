@@ -49,9 +49,9 @@ Do the parts in order. Each one depends on the one before it: PID can't fix bad 
 | Stopped | **MENU** or **DRIVE** | **B** or **X** |
 | Driving | **MENU**, then **LEAVE** within 4 seconds (**KEEP DRIVING** cancels) | None |
 
-Blue programs are for matches and stop at their time limit. Gray programs are tools with no time limit, and sit on their own row at the bottom.
+Blue programs are for matches and stop at their time limit. Gray programs are tools with no time limit, and sit on their own rows at the bottom.
 
-The dashboard shows position, distance sensors and motor heat in every program.
+The dashboard shows position, distance sensors, motor heat and PID gains in every program. The gains are at the bottom right, in the order kP, kI, kD: `ang` is angular and `lat` is lateral.
 
 **Motor heat:** green is under 45 C, amber is 45 to 54, and red is 55 or more. Motors cut their own power at 55 C, so let red motors cool before tuning anything. Gray `--` means unplugged.
 
@@ -155,36 +155,27 @@ Mark the starting spot with tape. Zero it, drive around for 30 seconds, and retu
 
 ### Steps
 
-1. **Run Tune Angular first.** It turns in place and needs about 3 x 3 ft.
-2. **Let the motors cool,** then run **Tune Lateral**. It drives 48 inches forward and back. Leave a few extra feet in front, because early tries can overshoot.
+1. **Run Tune Angular first.** It turns in place, then drives 48 inches forward and back to check that the robot holds its heading.
+2. **Let the motors cool,** then run **Tune Lateral**. It also drives 48 inches forward and back. Leave a few extra feet in front for both tools, because early tries can overshoot.
 3. Stay next to **STOP** (or **A**). Stopping early keeps the old gains.
 4. When it finishes, it shows the new gains and **Saved to SD card**. They load automatically from then on.
 
-Each tool tries up to 24 sets of gains and keeps the best.
+Each tool runs 32 tests and takes about 4 minutes. It starts with a few very different sets of gains, so some tries will look bad.
 
 ### Check it
 
-Add this above `getRoutines()` in [src/autons.cpp](src/autons.cpp):
+Run **PID Test**. It uses the gains that are loaded and changes nothing. It needs 4 ft in front and 2 ft to the right, plus room for the robot, and takes about 20 seconds: four turns, four straight drives, a diagonal there and back, and a last turn to face forward.
 
-```cpp
-static void driveTest() {
-    chassis.moveToPoint(0, 24, 2000);
-    chassis.turnToHeading(90, 1000);
-    chassis.moveToPoint(24, 24, 2000);
-    chassis.waitUntilDone();
-}
-```
+Mark the starting spot with tape first. Each move shows its result as it finishes, and the end shows the worst of each kind:
 
-Then add this to the list inside `getRoutines()`:
+| Result | Meaning | Good |
+|---|---|---|
+| `off` | Distance from the target after stopping | Turns 2 deg or less, drives 1 in or less |
+| `over` | How far it went past the target | Turns 6 deg or less, drives 2 in or less |
+| Last number | Average seconds per move | Lower is better |
 
-```cpp
-{"Drive Test", 15000, {0, 0, 0}, false, driveTest},
-```
-
-It should end 24 inches forward and 24 inches right of where it started. Compare a tape measure with the dashboard:
-
-- **The dashboard matches the tape, but the robot missed:** PID problem. Tune again.
-- **The dashboard doesn't match the tape:** odometry problem. Go back to Part 4.
+- **It says `RETUNE`:** run that tuner again with cool motors and a charged battery.
+- **It says `good`, but the robot isn't back on the tape:** odometry problem. Go back to Part 4. The test only knows what odometry tells it.
 
 ### Good to know
 
@@ -310,21 +301,31 @@ There are two lines, 0 and 1.
 
 ## 8. Lift and claw
 
-These are off until you set `MECHANISMS_ENABLED = true`. **This code has only been compiled, not tested on a lift,** so go slowly and keep hands clear.
+Hold **L2** to raise the lift and **L1** to lower it. It starts gently and reaches full power after 0.4 seconds, so tap for small moves and hold for big ones. Let go and it stays where it is. **It has only been tested on a simulated lift,** so go slowly the first time and keep hands clear.
 
-1. Fill in the `lift` and `claw` ports.
-2. Set `BOTTOM_ANGLE`, `MIN_ANGLE`, `MAX_ANGLE` and `PRESETS`. Angles are the arm's degrees from horizontal, and up is positive.
-3. Set `SENSOR_TO_ARM`: how many degrees the arm moves for each degree the rotation sensor turns.
-4. **Before turning it on, check directions in Devices.** Raise the lift by hand. All four motors and the rotation sensor must count **up**. Flip the port sign of any that count down.
-5. Set `MAX_POWER` to about 40 for the first tests.
-6. Always start the program with the lift **all the way down**. That's how it knows its angle.
-7. Tune in this order:
-   - `GRAVITY`: raise it until the lift holds level without sagging.
-   - `kP`: raise it until the lift reaches its presets quickly.
-   - `kD`: raise it until the lift stops bouncing.
-8. Put `MAX_POWER` back to 127.
+- **Zeroing:** the first time you start anything after opening the program (an auton, a tool or driver control), the lift presses down slowly, pushing harder until it moves. Where it stops becomes 0. If it rises instead, a port sign is wrong, so it stops and stays at `lift not zeroed`. The bumpers do nothing until it finishes. It doesn't move while you're in the menu.
+- **Limits:** it slows down near each end and stops about 2 degrees before 0 and 110. If the rotation sensor is unplugged, it won't move.
+- **Screen:** the top right shows the angle, or `lift not zeroed` or `lift no sensor`.
 
-**Buttons:** L1 is up one preset, L2 is down one, and R1 is the claw. If the claw works backward, flip `CLOSED_WHEN_EXTENDED`.
+### First run
+
+1. In **Devices**, raise the lift by hand. Port 6 must count **up**.
+2. Set `MAX_POWER` in the `lift` part of `config.hpp` to 50.
+3. Start **Sensor Test** and watch it press down. It must go **all the way** down. If it stops early, the 110 limit is too high by the same amount: raise `ZERO_POWER` by 15 (127 is the most) and restart the program.
+4. Hold L2 with a finger on **STOP** and check that it stops near 108. Then put `MAX_POWER` back to 127.
+
+| Problem | Change |
+|---|---|
+| Still goes too high | Lower `MAX_ANGLE` |
+| Gets stuck before the top | Raise `SLOW_POWER` |
+| Slows down too early | Lower `SLOW_ZONE` |
+| Quick taps do nothing | Raise `START_POWER` |
+| Quick taps move it too far | Lower `START_POWER` or raise `BUILD_UP_MS` |
+| Feels slow to respond | Lower `BUILD_UP_MS` |
+
+In autons, `robot::lift.moveTo(60)` sends it to 60 degrees and `robot::lift.waitUntilSettled(1500)` waits for it. Those `GAINS` aren't tuned yet.
+
+**Claw:** set its port and `claw::ENABLED = true` once it's built. R1 opens and closes it. If it works backward, flip `CLOSED_WHEN_EXTENDED`.
 
 ---
 
@@ -356,4 +357,4 @@ These are off until you set `MECHANISMS_ENABLED = true`. **This code has only be
 | Position is good at first, then jumps with MCL on | Sensor offsets, field size, or a sensor seeing part of the robot |
 | MCL line never corrects | Look at `MCL says` for each sensor (6.6) |
 | "Restart the program to get back to the menu" | An auton was stuck when you went to driver control. Restart the program. |
-| Lift won't move | `MECHANISMS_ENABLED`, the rotation sensor's cable, port signs |
+| Lift won't move | What the top right of the screen says, the rotation sensor's cable, port signs |

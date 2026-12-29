@@ -11,66 +11,98 @@ using config::Gains;
 
 static bool isSame(const Gains& a, const Gains& b) { return a.kP == b.kP && a.kI == b.kI && a.kD == b.kD; }
 
-std::optional<Gains> searchGains(const Gains& start, const Bounds& bounds, int maxEvaluations,
-                                 const Evaluate& evaluate) {
-    constexpr float FIRST_FACTOR = 2;
-    constexpr float LAST_FACTOR = 1.15;
-    constexpr float REQUIRED_IMPROVEMENT = 0.97; // ignore differences that are probably noise
-    constexpr int CONFIRMATION_RUNS = 2;
-    constexpr int INTEGRAL_RUNS = 4;
+// One set of gains and the average cost of every test it has had. No two runs come out the same.
+struct Trial {
+        Gains gains;
+        float total;
+        int runs;
 
-    std::vector<Gains> tried {start};
-    const std::optional<float> startCost = evaluate(start);
-    if (!startCost) return std::nullopt;
-    Gains best = start;
-    float bestCost = *startCost;
+        float cost() const { return total / runs; }
+};
 
-    enum class Outcome { BETTER, NOT_BETTER, ABORTED };
-    const auto attempt = [&](const Gains& candidate) {
-        const auto matches = [&](const Gains& g) { return isSame(g, candidate); };
-        if (std::any_of(tried.begin(), tried.end(), matches)) return Outcome::NOT_BETTER;
-        tried.push_back(candidate);
-        const std::optional<float> cost = evaluate(candidate);
-        if (!cost) return Outcome::ABORTED;
-        if (*cost >= bestCost * REQUIRED_IMPROVEMENT) return Outcome::NOT_BETTER;
-        best = candidate;
-        bestCost = *cost;
-        return Outcome::BETTER;
+static bool isCheaper(const Trial& a, const Trial& b) { return a.cost() < b.cost(); }
+
+std::optional<Gains> searchGains(const Gains& start, const std::vector<Gains>& guesses, const Bounds& bounds,
+                                 int maxEvaluations, const Evaluate& evaluate) {
+    constexpr float FIRST_FACTOR = 1.6;
+    constexpr float LAST_FACTOR = 1.1;
+    constexpr float FIRST_INTEGRAL = 0.08; // of kP
+    constexpr std::size_t FINALISTS = 3;
+    constexpr int FINAL_RUNS = 2; // extra tests for each finalist
+
+    std::vector<Trial> trials;
+    int used = 0;
+    bool aborted = false;
+    const auto test = [&](std::size_t i) {
+        const std::optional<float> cost = evaluate(trials[i].gains);
+        used++;
+        if (!cost) aborted = true;
+        else trials[i] = {trials[i].gains, trials[i].total + *cost, trials[i].runs + 1};
     };
-    const auto budgetLeft = [&](int reserved) { return static_cast<int>(tried.size()) < maxEvaluations - reserved; };
+    const auto add = [&](const Gains& gains) {
+        trials.push_back({gains, 0, 0});
+        test(trials.size() - 1);
+    };
+    const auto findBest = [&] {
+        return static_cast<std::size_t>(std::min_element(trials.begin(), trials.end(), isCheaper) - trials.begin());
+    };
+    // A lucky run can look best, so the leader has to stay in front when it is tested again.
+    const auto confirmBest = [&] {
+        while (!aborted && trials[findBest()].runs < 2) test(findBest());
+        return findBest();
+    };
 
-    // kD / kP sets how early the robot starts braking, so that ratio is explored first. Then
-    // stiffness: kP and kD together. Then kP alone.
-    constexpr std::array<std::array<int, 2>, 6> MOVES {{{0, 1}, {0, -1}, {1, 1}, {-1, -1}, {1, 0}, {-1, 0}}};
-    for (float factor = FIRST_FACTOR; factor > LAST_FACTOR && budgetLeft(CONFIRMATION_RUNS + INTEGRAL_RUNS);) {
-        bool improved = false;
-        for (const auto& [p, d] : MOVES) {
-            Outcome outcome = Outcome::BETTER;
-            // keep going the same way for as long as it helps
-            while (outcome == Outcome::BETTER && budgetLeft(CONFIRMATION_RUNS + INTEGRAL_RUNS)) {
-                outcome = attempt(
-                    {std::clamp(best.kP * std::pow(factor, static_cast<float>(p)), bounds.minP, bounds.maxP), best.kI,
-                     std::clamp(best.kD * std::pow(factor, static_cast<float>(d)), bounds.minD, bounds.maxD)});
-                if (outcome == Outcome::ABORTED) return std::nullopt;
-                improved = improved || outcome == Outcome::BETTER;
+    // Look far and wide first. Small steps from a bad start only find the best of the bad gains.
+    add(start);
+    for (const Gains& guess : guesses) {
+        if (aborted) return std::nullopt;
+        if (!isSame(guess, start)) add(guess);
+    }
+    if (aborted) return std::nullopt;
+    std::size_t best = confirmBest();
+
+    // Then improve the leader with smaller and smaller steps: kD, kP and kD together, kP, and kI.
+    // kI pushes through friction that leaves the robot stuck just short of the target.
+    struct Move {
+            int p, i, d;
+    };
+    constexpr std::array<Move, 8> MOVES {
+        {{0, 0, 1}, {0, 0, -1}, {1, 1, 1}, {-1, -1, -1}, {0, 1, 0}, {0, -1, 0}, {1, 0, 0}, {-1, 0, 0}}};
+    const int searchBudget = maxEvaluations - static_cast<int>(FINALISTS) * FINAL_RUNS;
+    for (float factor = FIRST_FACTOR; factor > LAST_FACTOR && used < searchBudget; factor = std::sqrt(factor)) {
+        for (const Move& move : MOVES) {
+            while (used < searchBudget) { // keep going the same way for as long as it helps
+                const Gains from = trials[best].gains;
+                const auto scale = [&](float gain, int power) {
+                    return gain * std::pow(factor, static_cast<float>(power));
+                };
+                Gains next {std::clamp(scale(from.kP, move.p), bounds.minP, bounds.maxP), scale(from.kI, move.i),
+                            std::clamp(scale(from.kD, move.d), bounds.minD, bounds.maxD)};
+                if (move.p == 0 && move.i != 0) // kI matters little by little, so it takes bigger steps
+                    next.kI = from.kI > 0  ? scale(from.kI, 2 * move.i)
+                              : move.i > 0 ? from.kP * FIRST_INTEGRAL
+                                           : 0;
+                const auto matches = [&](const Trial& trial) { return isSame(trial.gains, next); };
+                if (std::any_of(trials.begin(), trials.end(), matches)) break;
+                add(next);
+                if (aborted) return std::nullopt;
+                const std::size_t leader = confirmBest();
+                if (aborted) return std::nullopt;
+                if (leader == best) break;
+                best = leader;
             }
         }
-        if (!improved) factor = std::sqrt(factor);
     }
 
-    // kI pushes through friction that leaves the robot stuck just short of the target.
-    // It is a fraction of kP because it does the same job, a little at a time.
-    for (const float fraction : {0.02f, 0.05f, 0.1f, 0.0f}) {
-        if (!budgetLeft(CONFIRMATION_RUNS)) break;
-        if (attempt({best.kP, best.kP * fraction, best.kD}) == Outcome::ABORTED) return std::nullopt;
-    }
-
-    // A lucky run can win the search, so make the winner beat the starting gains again.
-    const std::optional<float> confirmedBest = evaluate(best);
-    if (!confirmedBest) return std::nullopt;
-    const std::optional<float> confirmedStart = evaluate(start);
-    if (!confirmedStart) return std::nullopt;
-    return bestCost + *confirmedBest <= *startCost + *confirmedStart ? best : start;
+    // Test the finalists again and keep the one with the best average.
+    std::sort(trials.begin(), trials.end(), isCheaper);
+    trials.resize(std::min(trials.size(), FINALISTS));
+    for (int run = 0; run < FINAL_RUNS; run++)
+        for (std::size_t i = 0; i < trials.size(); i++) {
+            test(i);
+            if (aborted) return std::nullopt;
+        }
+    return trials[findBest()].gains;
 }
 
 static bool isReasonable(const Gains& g) {

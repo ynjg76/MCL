@@ -21,7 +21,7 @@ constexpr int SENSOR_TOP = 60;
 constexpr int LINE_HEIGHT = 20;
 constexpr int MESSAGE_TOP = 160;
 constexpr int MOTOR_LABEL_X = 308;
-constexpr int LIFT_TEXT_X = 320, LIFT_TEXT_Y = 210;
+constexpr int GAINS_X = 298, GAINS_TOP = 200; // right of the buttons
 
 // Prints padded with spaces, so it fully covers whatever was there before.
 __attribute__((format(printf, 4, 5))) static void write(int x, int y, int width, const char* format, ...) {
@@ -62,6 +62,22 @@ static void drawMotors(int row, const char* label, const std::vector<double>& te
     }
 }
 
+// Four letters or fewer, however big the gain is.
+static std::array<char, 8> shorten(float gain) {
+    std::array<char, 8> text {};
+    const int thousandths = static_cast<int>(std::lround(gain * 1000));
+    if (thousandths > 0 && thousandths < 100) std::snprintf(text.data(), text.size(), ".%03d", thousandths);
+    else std::snprintf(text.data(), text.size(), "%.*f", gain >= 99.95f ? 0 : gain >= 9.995f ? 1 : 2, gain);
+    return text;
+}
+
+// kP, kI and kD in use right now, so they change while the tuner is trying new ones.
+static void drawGains(int row, const char* label, const lemlib::PID& pid) {
+    const config::Gains gains = robot::getGains(pid);
+    write(GAINS_X, GAINS_TOP + row * LINE_HEIGHT, 18, "%s %4s %4s %4s", label, shorten(gains.kP).data(),
+          shorten(gains.kI).data(), shorten(gains.kD).data());
+}
+
 static void drawSensor(std::size_t i) {
     const int y = SENSOR_TOP + LINE_HEIGHT * static_cast<int>(i + 1);
     const char* name = config::DISTANCE_SENSORS[i].name;
@@ -86,6 +102,13 @@ static void drawMcl() {
           status.spread.x, status.spread.y);
 }
 
+static void drawLift() {
+    const char* claw = !config::claw::ENABLED ? "" : robot::claw.isClosed() ? "shut" : "open";
+    if (!robot::lift.isSensorOk()) write(MOTOR_LABEL_X, SENSOR_TOP, 16, "lift no sensor");
+    else if (!robot::lift.isZeroed()) write(MOTOR_LABEL_X, SENSOR_TOP, 16, "lift not zeroed");
+    else write(MOTOR_LABEL_X, SENSOR_TOP, 16, "lift%5.0f %s", robot::lift.getAngle(), claw);
+}
+
 void Dashboard::open(const char* newTitle) {
     title = newTitle;
     part = 0;
@@ -93,7 +116,7 @@ void Dashboard::open(const char* newTitle) {
     pros::screen::erase();
     pros::screen::set_pen(color::WHITE);
     write(LEFT_EDGE, SENSOR_TOP, SENSOR_WIDTH, "%-5s%6s%7s %s", "inch", "sees", "expect", "MCL says");
-    write(MOTOR_LABEL_X, SENSOR_TOP, 16, "motor heat (C)");
+    if (!config::lift::ENABLED) write(MOTOR_LABEL_X, SENSOR_TOP, 16, "motor heat (C)");
 }
 
 void Dashboard::update(const char* state, float seconds) {
@@ -124,9 +147,9 @@ void Dashboard::update(const char* state, float seconds) {
             break;
         default:
             drawMotors(2, "Lift", robot::lift.getTemperatures());
-            if (config::MECHANISMS_ENABLED)
-                write(LIFT_TEXT_X, LIFT_TEXT_Y, 15, "lift%5.0f %s", robot::lift.getAngle(),
-                      robot::claw.isClosed() ? "shut" : "open");
+            if (config::lift::ENABLED) drawLift();
+            drawGains(0, "ang", robot::chassis.angularPID);
+            drawGains(1, "lat", robot::chassis.lateralPID);
             break;
     }
     part = (part + 1) % PARTS;

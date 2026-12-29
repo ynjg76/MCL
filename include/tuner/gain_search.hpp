@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <optional>
+#include <vector>
 #include "config.hpp"
 
 namespace tuner {
@@ -14,8 +15,8 @@ using Evaluate = std::function<std::optional<float>(const config::Gains&)>;
 
 // Pattern search on kP and kD: scale gains up or down, keep changes that help, and take
 // smaller steps once nothing does. Then checks whether some kI helps. Returns nullopt if aborted.
-std::optional<config::Gains> searchGains(const config::Gains& start, const Bounds& bounds, int maxEvaluations,
-                                         const Evaluate& evaluate);
+std::optional<config::Gains> searchGains(const config::Gains& start, const std::vector<config::Gains>& guesses,
+                                         const Bounds& bounds, int maxEvaluations, const Evaluate& evaluate);
 
 struct StoredGains {
         config::Gains lateral, angular;

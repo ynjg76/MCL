@@ -14,15 +14,15 @@ MatchControl matchControl;
 constexpr std::uint32_t COUNTDOWN_MS = 3000;
 constexpr std::uint32_t LEAVE_TIMEOUT_MS = 4000;
 
-// x, y, width, height
-constexpr Button START {6, 200, 150, 38, "START", color::GREEN};
-constexpr Button DRIVE {162, 200, 150, 38, "DRIVE", color::AMBER};
-constexpr Button CANCEL {6, 200, 306, 38, "CANCEL", color::RED};
-constexpr Button STOP {6, 200, 306, 38, "STOP", color::RED};
-constexpr Button MENU {6, 200, 150, 38, "MENU", color::BLUE};
+// x, y, width, height. The dashboard shows the PID gains to the right of these.
+constexpr Button START {6, 200, 141, 38, "START", color::GREEN};
+constexpr Button DRIVE {153, 200, 141, 38, "DRIVE", color::AMBER};
+constexpr Button CANCEL {6, 200, 288, 38, "CANCEL", color::RED};
+constexpr Button STOP {6, 200, 288, 38, "STOP", color::RED};
+constexpr Button MENU {6, 200, 141, 38, "MENU", color::BLUE};
 // Leaving driver control takes a tap in two different places, so a bump cannot do it.
-constexpr Button KEEP_DRIVING {6, 200, 150, 38, "KEEP DRIVING", color::GREEN};
-constexpr Button LEAVE {162, 200, 150, 38, "LEAVE", color::RED};
+constexpr Button KEEP_DRIVING {6, 200, 141, 38, "KEEP DRIVING", color::GREEN};
+constexpr Button LEAVE {153, 200, 141, 38, "LEAVE", color::RED};
 
 static bool pressed(pros::controller_digital_e_t button) { return controller.get_digital_new_press(button); }
 

@@ -15,6 +15,7 @@
 #include <string>
 #include <thread>
 #include <vector>
+#include "config.hpp"
 
 #define PROS_ERR INT32_MAX
 #define PROS_ERR_F INFINITY
@@ -33,7 +34,7 @@ struct Plant { // one possible robot
         float deadband = 6; // power lost to friction
         float wheelScale = 1.0; // vertical tracking wheel error
         float sideScale = 1.0;
-        float imuScale = 1.0;
+        float imuScale = 1 / config::IMU_SCALE; // reads off by what config.hpp corrects
         float imuDrift = 0; // deg/s
         float distanceNoise = 0.01; // fraction of distance
         int distanceDelayMs = 30;
@@ -47,9 +48,18 @@ struct World {
         double vertical = 0, horizontal = 0, imuDegrees = 0; // accumulated sensor readings
         std::map<int, std::function<double(double)>> blockers; // by sensor index: true distance -> seen distance
         std::map<int, bool> unplugged; // by port
-        std::map<int, bool> buttons;
+        std::map<int, bool> buttons; // pressed once
+        std::map<int, bool> held; // kept down
         std::map<int, double> motorHeat; // Celsius by port, 25 if not listed
         bool touching = false;
+
+        // Degrees above the bottom stop. Rubber bands rest the lift a little above it.
+        double liftAngle = 6, liftSpeed = 0, liftPeak = 0;
+        double liftTopSpeed = 120; // degrees per second at full power
+        double liftLoad = 10; // degrees per second lost to the weight
+        double liftBands = 8; // degrees per second the rubber bands push up near the bottom
+        double liftCommand = 0; // degrees per second asked for
+        bool liftBraked = false; // holding, not coasting
         int touchX = 0, touchY = 0, touchCount = 0;
         std::map<std::pair<int, int>, std::string> screen; // text by (x, y)
         bool textLeftScreen = false;
@@ -158,7 +168,7 @@ class MotorGroup {
         MotorGroup(const std::vector<std::int8_t>& ports, MotorGears gears) : ports(ports), gears(ports.size(), gears) {}
         virtual ~MotorGroup() = default;
         virtual std::int32_t move(std::int32_t power) const;
-        virtual std::int32_t brake() const { return MotorGroup::move(0); }
+        virtual std::int32_t brake() const;
         std::int32_t set_brake_mode_all(motor_brake_mode_e) const { return 1; }
         std::int32_t set_gearing(MotorGears gear, std::uint8_t index) { gears[index] = gear; return 1; }
         std::int32_t set_encoder_units_all(int) const { return 1; }
@@ -205,6 +215,7 @@ class Controller {
         explicit Controller(controller_id_e_t) {}
         std::int32_t get_analog(controller_analog_e_t a) { return a == E_CONTROLLER_ANALOG_LEFT_Y ? sim::world.stickY : sim::world.stickX; }
         std::int32_t get_digital_new_press(controller_digital_e_t b) { return std::exchange(sim::world.buttons[b], false); }
+        std::int32_t get_digital(controller_digital_e_t b) { return sim::world.held[b]; }
         std::int32_t set_text(int, int, const std::string&) { return 1; }
         std::int32_t rumble(const char*) { return 1; }
 };

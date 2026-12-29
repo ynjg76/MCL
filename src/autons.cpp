@@ -46,6 +46,7 @@ const std::vector<Routine>& getRoutines() {
         {"Empty", ALLIANCE, {0, 0, 0}, false, empty},
         {"Tune Angular", 0, {0, 0, 0}, false, tuner::tuneAngular},
         {"Tune Lateral", 0, {0, 0, 0}, false, tuner::tuneLateral},
+        {"PID Test", 0, {0, 0, 0}, false, tuner::testPid},
         {"Sensor Test", 0, {-23.4, -46.8, 0}, false, match::runSensorTest},
     };
     return routines;

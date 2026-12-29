@@ -100,6 +100,12 @@ void World::step() {
     speed += ((l + r) / 2 * plant.topSpeed - speed) * DT / plant.lateralTau;
     spin += ((l - r) / 2 * plant.turnRate * M_PI / 180 - spin) * DT / plant.turnTau;
 
+    const double bands = liftAngle < 6 && !liftBraked ? liftBands : 0;
+    liftSpeed += (liftCommand + bands - liftSpeed) * DT / (liftBraked ? 0.03 : 0.08);
+    liftAngle += liftSpeed * DT;
+    if (liftAngle < 0) liftAngle = liftSpeed = 0;
+    liftPeak = std::fmax(liftPeak, liftAngle);
+
     const double middle = theta + spin * DT / 2;
     x += (speed * std::sin(middle) + slide * std::cos(middle)) * DT;
     y += (speed * std::cos(middle) - slide * std::sin(middle)) * DT;
@@ -128,6 +134,7 @@ void World::step() {
 namespace pros {
 
 static double centidegrees(int port) {
+    if (std::abs(port) == std::abs(config::lift::ROTATION_PORT)) return (sim::world.liftAngle + 37) * 100;
     const bool isVertical = std::abs(port) == std::abs(config::VERTICAL_ROTATION_PORT);
     const double inches = isVertical ? sim::world.vertical : sim::world.horizontal;
     return inches / (M_PI * (isVertical ? config::VERTICAL_WHEEL_DIAMETER : config::HORIZONTAL_WHEEL_DIAMETER)) * 36000;
@@ -149,8 +156,20 @@ std::int32_t Distance::get_distance() const {
     return PROS_ERR;
 }
 
+static bool isLift(const std::vector<std::int8_t>& ports) { return ports[0] == config::lift::PORTS[0]; }
+
+std::int32_t MotorGroup::brake() const {
+    MotorGroup::move(0);
+    if (isLift(ports)) sim::world.liftBraked = true;
+    return 1;
+}
+
 std::int32_t MotorGroup::move(std::int32_t power) const {
     const double p = std::fmin(127, std::fmax(-127, power));
+    if (isLift(ports)) {
+        sim::world.liftCommand = p / 127 * sim::world.liftTopSpeed - (power == 0 ? 0 : sim::world.liftLoad);
+        sim::world.liftBraked = false;
+    }
     if (ports[0] == config::LEFT_DRIVE_PORTS[0]) sim::world.leftPower = p;
     if (ports[0] == config::RIGHT_DRIVE_PORTS[0]) sim::world.rightPower = p;
     return 1;

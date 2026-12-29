@@ -1,29 +1,45 @@
 #pragma once
 #include <atomic>
-#include <cstddef>
+#include <cstdint>
 #include <vector>
 #include "config.hpp"
 
 namespace robot {
 
-// Double reverse four bar. Angles are arm degrees from horizontal, positive up.
+// Double reverse four bar. Finds its own zero the first time the robot is enabled, by pressing
+// down slowly until it stops. Never drives past the limits in config::lift.
 class Lift {
     public:
-        void initialize(); // the lift must be all the way down
-        void moveTo(float armAngle); // clamped to the travel limits
-        void moveToPreset(std::size_t index);
-        void stepPreset(int direction); // +1 = next preset up, -1 = next preset down
+        void initialize();
+        void drive(int direction); // +1 = up, -1 = down, 0 = hold here
+        void moveTo(float degrees); // for autons, kept inside the limits
         bool isSettled() const;
         void waitUntilSettled(int timeoutMs) const;
         void hold(); // brake the motors where they are
         float getAngle() const { return angle; }
-        std::vector<double> getTemperatures() const; // Celsius, empty while mechanisms are off
+        bool isSensorOk() const { return sensorOk; }
+        bool isZeroed() const { return zeroed; }
+        std::vector<double> getTemperatures() const; // Celsius, empty while the lift is off
     private:
+        enum class Mode { HOLD, DRIVE, TARGET };
+
         void update();
+        void findZero(float position);
+        float drivePower(int newDirection); // builds up while a bumper is held
+        std::atomic<Mode> mode {Mode::HOLD};
+        std::atomic<int> direction {0};
         std::atomic<float> target {0};
         std::atomic<float> angle {0};
-        std::atomic<std::size_t> preset {0};
         std::atomic<bool> sensorOk {false};
+        std::atomic<bool> zeroed {false};
+        float speed = 0; // degrees per second
+        int drivenDirection = 0; // of the current press, 0 = not pressed
+        std::uint32_t drivenSince = 0;
+        float zero = 0; // sensor position when all the way down
+        float push = 0; // power, while finding zero
+        float startPosition = 0; // while finding zero
+        float lastPosition = 0; // while finding zero
+        std::uint32_t lastMoved = 0; // while finding zero, 0 = not started
 };
 
 class Claw {
@@ -38,7 +54,7 @@ class Claw {
 extern Lift lift;
 extern Claw claw;
 
-// Driver controls: L1/L2 = lift preset up/down, R1 = claw.
+// Driver controls: hold L2/L1 = lift up/down, R1 = claw.
 void driveMechanisms();
 
 } // namespace robot

@@ -26,7 +26,7 @@ inline constexpr float HORIZONTAL_DRIFT = 2; // LemLib's recommended value for a
 // ------------------------------------------------------------- odometry sensors
 inline constexpr std::uint8_t IMU_PORT = 5;
 inline constexpr std::uint8_t SECOND_IMU_PORT = 0; // 0 = not installed
-inline constexpr float IMU_SCALE = 1.0; // MEASURE
+inline constexpr float IMU_SCALE = 1.0042; // 10 turns read 3585
 inline constexpr float SECOND_IMU_SCALE = 1.0;
 
 // Negative port = reversed. Pushing the robot FORWARD must increase y at heading 0.
@@ -132,7 +132,7 @@ inline constexpr Gains ANGULAR_GAINS {2, 0, 12};
 inline constexpr const char* GAINS_FILE = "/usd/pid.txt";
 
 namespace tuner {
-inline constexpr int MAX_EVALUATIONS = 24; // test sets per axis
+inline constexpr int MAX_EVALUATIONS = 32; // test sets per axis
 inline constexpr float MAX_WANDER = 72; // inches from the start before it aborts
 } // namespace tuner
 
@@ -144,23 +144,30 @@ inline constexpr int SOLO_CODING_MS = 75000;
 inline constexpr int STOP_MARGIN_MS = 400;
 
 // ------------------------------------------------------------------ lift and claw
-inline constexpr bool MECHANISMS_ENABLED = false; // turn on once the lift is built and measured
-
+// Lift angles are degrees on the rotation sensor. 0 = all the way down, positive = up.
 namespace lift {
-inline constexpr std::array<std::int8_t, 4> PORTS {14, 15, -16, -17}; // MEASURE
-inline constexpr std::int8_t ROTATION_PORT = 18; // MEASURE
-inline constexpr float SENSOR_TO_ARM = 1.0; // arm degrees per sensor degree
-inline constexpr float BOTTOM_ANGLE = -40; // arm angle from horizontal when fully down. MEASURE
-inline constexpr float MIN_ANGLE = -40;
-inline constexpr float MAX_ANGLE = 60; // MEASURE
-inline constexpr std::array<float, 4> PRESETS {-40, -15, 15, 50}; // arm angles, lowest first. MEASURE
-inline constexpr Gains GAINS {3, 0, 15}; // MEASURE
-inline constexpr float GRAVITY = 10; // power (of 127) that holds the arm level. MEASURE
+inline constexpr bool ENABLED = true;
+inline constexpr std::array<std::int8_t, 2> PORTS {-12, 20}; // positive power must raise the lift
+inline constexpr std::int8_t ROTATION_PORT = 6; // must count up as the lift rises
+inline constexpr float MIN_ANGLE = 0;
+inline constexpr float MAX_ANGLE = 110; // it over-centers past this
+inline constexpr float STOP_MARGIN = 2; // stop this many degrees before either end
+inline constexpr float SLOW_ZONE = 25; // start slowing this many degrees before stopping
+inline constexpr float SLOW_POWER = 35; // power (of 127) left near the top. ZERO_POWER is used near the bottom
 inline constexpr float MAX_POWER = 127;
+// Pressing a bumper starts gently and builds up to MAX_POWER, so a quick tap only nudges the lift.
+inline constexpr float START_POWER = 45; // raise it if quick taps do nothing, lower it if they jump too far
+inline constexpr float BUILD_UP_MS = 400; // longer = finer control, shorter = quicker response
+// When the robot starts, the lift presses down slowly until it stops moving. That spot becomes 0.
+inline constexpr float ZERO_SPEED = 20; // degrees per second. It pushes harder until the lift moves this fast
+inline constexpr float ZERO_POWER = 90; // hardest push (of 127). Must beat the rubber bands
+// Only for Lift::moveTo in autons.
+inline constexpr Gains GAINS {3, 0, 15}; // MEASURE
 inline constexpr float TOLERANCE = 2; // degrees
 } // namespace lift
 
 namespace claw {
+inline constexpr bool ENABLED = false; // turn on once the claw is built
 inline constexpr char ADI_PORT = 'A'; // MEASURE
 inline constexpr bool CLOSED_WHEN_EXTENDED = true; // MEASURE
 inline constexpr bool STARTS_CLOSED = false; // state the claw takes as soon as the program starts

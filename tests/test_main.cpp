@@ -3,9 +3,11 @@
 #include <cstring>
 #include "fake/sim.hpp"
 #include "autons.hpp"
+#include "match/dashboard.hpp"
 #include "match/match_control.hpp"
 #include "mcl/localizer.hpp"
 #include "robot/devices.hpp"
+#include "robot/lift.hpp"
 #include "tuner/autotune.hpp"
 #include "tuner/gain_search.hpp"
 
@@ -218,19 +220,22 @@ static Quality measure() {
     return q;
 }
 
+// Four different robots.
+static const std::pair<const char*, sim::Plant> PLANTS[] {
+    {"light", {.topSpeed = 76, .lateralTau = 0.08, .turnTau = 0.06, .turnRate = 750, .deadband = 5}},
+    {"normal", {.topSpeed = 72, .lateralTau = 0.14, .turnTau = 0.11, .turnRate = 600, .deadband = 7}},
+    {"heavy", {.topSpeed = 64, .lateralTau = 0.24, .turnTau = 0.20, .turnRate = 480, .deadband = 10}},
+    {"sticky", {.topSpeed = 70, .lateralTau = 0.16, .turnTau = 0.13, .turnRate = 550, .deadband = 16}},
+};
+
 static void testTuner() {
     std::puts("Autotuner on four different robots");
-    const sim::Plant light {.topSpeed = 76, .lateralTau = 0.08, .turnTau = 0.06, .turnRate = 750, .deadband = 5};
-    const sim::Plant normal {.topSpeed = 72, .lateralTau = 0.14, .turnTau = 0.11, .turnRate = 600, .deadband = 7};
-    const sim::Plant heavy {.topSpeed = 64, .lateralTau = 0.24, .turnTau = 0.20, .turnRate = 480, .deadband = 10};
-    const sim::Plant sticky {.topSpeed = 70, .lateralTau = 0.16, .turnTau = 0.13, .turnRate = 550, .deadband = 16};
-    const std::pair<const char*, sim::Plant> plants[] {{"light", light}, {"normal", normal}, {"heavy", heavy}, {"sticky", sticky}};
     const auto print = [](const char* label, const Quality& q) {
         std::printf("  %-14s turn %4.0f ms, over %4.1f deg, final %4.2f | drive %4.0f ms, over %4.2f in, final %4.2f\n", label,
                     q.turnMs, q.turnOvershoot, q.turnError, q.driveMs, q.driveOvershoot, q.driveError);
     };
     bool allGood = true, neverWorse = true;
-    for (const auto& [name, plant] : plants) {
+    for (const auto& [name, plant] : PLANTS) {
         begin(0, 0, 0);
         world.plant = plant;
         const Quality before = measure();
@@ -274,6 +279,65 @@ static void testGainStorage() {
     check(!tuner::loadGains(path), "missing file falls back to config.hpp");
 }
 
+// ------------------------------------------------------------------ PID test
+static bool screenShows(const std::string& text) {
+    for (const auto& [position, shown] : world.screen)
+        if (shown.find(text) != std::string::npos) return true;
+    return false;
+}
+
+static void drawDashboard() {
+    for (int i = 0; i < 10; i++) match::dashboard.update("TEST", 0);
+}
+
+static void testPidTest() {
+    std::puts("PID test program");
+    double farthestX = 0, farthestY = 0;
+    bool allGood = true, allReturned = true;
+    for (const auto& [name, plant] : PLANTS) {
+        begin(0, 0, 0);
+        world.plant = plant;
+        tuner::tuneAngular();
+        tuner::tuneLateral();
+        begin(0, 0, 0);
+        world.plant = plant;
+        world.onMillisecond = [&] {
+            farthestX = std::max(farthestX, world.x);
+            farthestY = std::max(farthestY, world.y);
+        };
+        const std::uint32_t start = sim::now();
+        tuner::testPid();
+        world.onMillisecond = nullptr;
+        drawDashboard();
+        std::printf("  %s: took %u s, ended %.2f in and %.2f deg from the start\n", name, (sim::now() - start) / 1000,
+                    std::hypot(world.x, world.y), std::fabs(deg(world.theta)));
+        for (const auto& [position, shown] : world.screen)
+            if (position.second >= 160) std::printf("    %s\n", shown.c_str());
+        allGood = allGood && screenShows("Turns  good") && screenShows("Drives good");
+        allReturned = allReturned && std::hypot(world.x, world.y) < 1.5 && std::fabs(deg(world.theta)) < 2;
+    }
+    check(farthestX > 22 && farthestY > 46, "it drives forward and to the side");
+    check(allReturned, "it ends where it started");
+    check(allGood, "tuned robots are reported as good");
+
+    begin(0, 0, 0);
+    robot::setGains(chassis.angularPID, {12, 0, 1});
+    tuner::testPid();
+    drawDashboard();
+    check(screenShows("Turns  RETUNE"), "gains that make turns shake are reported");
+    robot::setGains(chassis.angularPID, config::ANGULAR_GAINS);
+
+    begin(0, 0, 0);
+    pros::Task task([] { tuner::testPid(); });
+    pros::delay(1000);
+    robot::stopEverything();
+    pros::delay(500);
+    const double heading = world.theta;
+    pros::delay(1000);
+    drawDashboard();
+    check(std::fabs(world.theta - heading) < 0.01 && screenShows("Stopped"), "stopping it stops the robot");
+}
+
 // ---------------------------------------------------------------- match flow
 static double travelled = 0;
 
@@ -286,12 +350,6 @@ static double movementOver(int ms) {
     travelled = 0;
     pros::delay(ms);
     return travelled;
-}
-
-static bool screenShows(const std::string& text) {
-    for (const auto& [position, shown] : world.screen)
-        if (shown.find(text) != std::string::npos) return true;
-    return false;
 }
 
 static int heightOf(const std::string& label) {
@@ -349,8 +407,9 @@ static void testTouch() {
     check(screenShows("hottest motor 57 C"), "menu shows the hottest motor");
     check(!textOverlaps(), "no overlapping text on the menu");
     const int toolRow = heightOf("Tune Angular");
-    check(toolRow > heightOf("Empty") && toolRow == heightOf("Tune Lateral") && toolRow == heightOf("Sensor Test"),
-          "tools share a row below the match programs");
+    check(toolRow > heightOf("Empty") && toolRow == heightOf("Tune Lateral") && toolRow == heightOf("PID Test") &&
+              heightOf("Sensor Test") > toolRow,
+          "tools sit below the match programs");
 
     tap("START");
     check(screenShows("STARTS IN 3"), "START counts down");
@@ -363,6 +422,7 @@ static void testTouch() {
     check(movementOver(3300) > 5, "START runs the tapped program");
     check(screenShows("Right          RUNNING"), "dashboard names the program");
     check(screenShows("57") && screenShows("--"), "dashboard shows motor heat and an unplugged motor");
+    check(screenShows("ang 2.00 0.00 12.0") && screenShows("lat 10.0 0.00 30.0"), "dashboard shows both sets of gains");
     check(screenShows("MCL  x"), "dashboard shows MCL when the program uses it");
     check(!textOverlaps(), "no overlapping text on the dashboard");
 
@@ -382,6 +442,7 @@ static void testTouch() {
     tap("DRIVE");
     world.stickY = 60;
     check(movementOver(1000) > 5, "DRIVE gives the driver control");
+    check(screenShows("ang 2.00") && screenShows("lat 10.0"), "driver control shows the gains too");
     check(screenShows("MCL  off") && screenShows("front"), "distance sensors still show with MCL off");
     tap("MENU");
     check(movementOver(1000) > 5 && screenShows("LEAVE"), "MENU asks first and the robot keeps driving");
@@ -410,6 +471,14 @@ static void testTouch() {
     tap("STOP");
     pros::delay(500);
     check(screenShows("Stopped. Kept the old gains."), "stopping the tuner keeps the old gains");
+    tap("MENU");
+
+    tap("PID Test");
+    tap("START");
+    pros::delay(5000);
+    check(screenShows("Gains from") && !textOverlaps(), "PID test says where the gains came from");
+    pros::delay(35000);
+    check(screenShows("STOPPED") && screenShows("Turns") && screenShows("Drives"), "PID test ends with its results");
     check(!world.textLeftScreen, "no text runs off the screen");
 }
 
@@ -433,7 +502,7 @@ static void testMatchFlow() {
     world.stickY = 0;
     press(pros::E_CONTROLLER_DIGITAL_B);
 
-    for (int i = 0; i < 6; i++) press(pros::E_CONTROLLER_DIGITAL_RIGHT); // Sensor Test has no time limit
+    for (int i = 0; i < 7; i++) press(pros::E_CONTROLLER_DIGITAL_RIGHT); // Sensor Test has no time limit
     press(pros::E_CONTROLLER_DIGITAL_A);
     world.stickY = 60;
     check(movementOver(22000) > 5, "tools are not cut off by the match limit");
@@ -441,7 +510,7 @@ static void testMatchFlow() {
     press(pros::E_CONTROLLER_DIGITAL_A);
     press(pros::E_CONTROLLER_DIGITAL_B);
 
-    for (int i = 0; i < 6; i++) press(pros::E_CONTROLLER_DIGITAL_LEFT);
+    for (int i = 0; i < 7; i++) press(pros::E_CONTROLLER_DIGITAL_LEFT);
     press(pros::E_CONTROLLER_DIGITAL_A);
     pros::delay(20500);
     world.stickY = 127;
@@ -449,6 +518,135 @@ static void testMatchFlow() {
     press(pros::E_CONTROLLER_DIGITAL_X);
     check(movementOver(1000) > 20, "X gives the driver control");
     world.stickY = 0;
+}
+
+// ---------------------------------------------------------------------- lift
+static double liftFastest = 0; // since the last holdButtons
+
+// Runs driver control with these buttons held down.
+static void holdButtons(std::initializer_list<pros::controller_digital_e_t> buttons, int ms) {
+    for (const auto button : buttons) world.held[button] = world.buttons[button] = true;
+    liftFastest = 0;
+    for (int t = 0; t < ms; t += 10) {
+        robot::driveMechanisms();
+        pros::delay(10);
+        liftFastest = std::max(liftFastest, std::fabs(world.liftSpeed));
+    }
+    world.held.clear();
+    world.buttons.clear();
+    robot::driveMechanisms();
+}
+
+constexpr auto UP = pros::E_CONTROLLER_DIGITAL_L2;
+constexpr auto DOWN = pros::E_CONTROLLER_DIGITAL_L1;
+
+static void testLiftZero() {
+    std::puts("Lift finds its zero");
+    robot::setEnabled(false);
+    robot::lift.initialize();
+    holdButtons({UP}, 1000);
+    check(std::fabs(world.liftAngle - 6) < 0.5, "it stays still until the robot is started");
+    robot::setEnabled(true);
+    holdButtons({}, 3000);
+    check(liftFastest > 1 && liftFastest < 30, "it presses down slowly");
+    check(world.liftAngle < 0.3 && std::fabs(robot::lift.getAngle()) < 0.3, "all the way down reads 0");
+}
+
+static void testLiftDriving() {
+    testLiftZero();
+    std::puts("Lift driver control");
+    for (const double topSpeed : {60, 120, 240}) {
+        world.liftTopSpeed = topSpeed;
+        world.liftPeak = 0;
+        holdButtons({UP}, 4000);
+        std::printf("  at %.0f deg/s: peak %.1f", topSpeed, world.liftPeak);
+        check(world.liftPeak < 110 && world.liftAngle > 105, "holding L2 stops just short of 110");
+        holdButtons({DOWN}, 4000);
+        std::printf("  rests at %.1f\n", world.liftAngle);
+        check(world.liftAngle < 3, "holding L1 brings it back down");
+    }
+    world.liftTopSpeed = 120;
+    holdButtons({UP}, 600);
+    pros::delay(200);
+    const double released = world.liftAngle;
+    pros::delay(2000);
+    check(released > 20 && released < 100 && std::fabs(world.liftAngle - released) < 1, "it holds where L2 is let go");
+    holdButtons({UP, DOWN}, 500);
+    check(std::fabs(world.liftAngle - released) < 1, "both bumpers together do nothing");
+
+    world.unplugged[config::lift::ROTATION_PORT] = true;
+    holdButtons({UP}, 2000);
+    check(std::fabs(world.liftAngle - released) < 3, "it will not move with the sensor unplugged");
+    world.unplugged.clear();
+    world.liftPeak = 0;
+    holdButtons({UP}, 3000);
+    check(world.liftPeak < 110 && world.liftAngle > 105, "the limit is still right after plugging it back in");
+
+    robot::lift.moveTo(50);
+    pros::delay(2000);
+    check(std::fabs(world.liftAngle - 50) < 4, "autons can send it to an angle");
+    robot::lift.moveTo(200);
+    pros::delay(2000);
+    check(world.liftPeak < 110, "autons cannot send it past the limit");
+
+    robot::lift.moveTo(50);
+    pros::delay(2000);
+    const auto tap = [](pros::controller_digital_e_t button) {
+        const double before = world.liftAngle;
+        holdButtons({button}, 100);
+        pros::delay(300);
+        return world.liftAngle - before;
+    };
+    const double first = tap(UP), second = tap(UP), down = tap(DOWN);
+    std::printf("  0.1 s taps: %.1f, %.1f, %.1f\n", first, second, down);
+    check(first > 0.5 && first < 6, "a quick tap only nudges it up");
+    check(std::fabs(second - first) < 1, "the next tap starts gently again");
+    check(down < -0.5 && down > -6, "a quick tap only nudges it down");
+    holdButtons({UP}, 300);
+    holdButtons({DOWN}, 400);
+    check(liftFastest > 70, "holding still gets up to speed");
+
+    holdButtons({DOWN}, 300);
+    robot::stopEverything();
+    pros::delay(200);
+    const double stopped = world.liftAngle;
+    holdButtons({UP}, 1000);
+    check(std::fabs(world.liftAngle - stopped) < 0.5, "STOP keeps it still");
+}
+
+// Takes about half of full power just to push the rubber bands down.
+static void testLiftStrongBands() {
+    world.liftBands = 60;
+    testLiftZero();
+    holdButtons({UP}, 4000);
+    check(world.liftPeak < 110 && world.liftAngle > 105, "holding L2 stops just short of 110");
+    holdButtons({DOWN}, 4000);
+    check(world.liftAngle < 3, "holding L1 gets all the way back down");
+}
+
+// The program was started with the lift already up.
+static void testLiftRaised() {
+    world.liftAngle = 60;
+    robot::setEnabled(false);
+    robot::lift.initialize();
+    pros::delay(500);
+    robot::setEnabled(true);
+    std::puts("Lift started in the air");
+    holdButtons({UP}, 8000);
+    holdButtons({UP}, 4000);
+    check(world.liftPeak < 110 && world.liftAngle > 105, "it finds the bottom first, then stops short of 110");
+}
+
+// A wrong motor port sign makes "down" go up.
+static void testLiftBackward() {
+    std::puts("Lift motors wired backward");
+    world.liftTopSpeed = -120;
+    robot::setEnabled(false);
+    robot::lift.initialize();
+    pros::delay(500);
+    robot::setEnabled(true);
+    holdButtons({UP}, 5000);
+    check(world.liftPeak < 25, "it stops instead of zeroing upward");
 }
 
 int main(int argc, char** argv) {
@@ -461,9 +659,14 @@ int main(int argc, char** argv) {
         if (wants((std::string("dead") + std::to_string(i)).c_str())) testDeadSensor(i);
     if (wants("safety")) testMclSafety();
     if (wants("tuner")) testTuner();
+    if (wants("pid")) testPidTest();
     if (wants("gains")) testGainStorage();
     if (wants("match")) testMatchFlow();
     if (wants("touch")) testTouch();
+    if (wants("lift")) testLiftDriving();
+    if (wants("raised")) testLiftRaised();
+    if (wants("bands")) testLiftStrongBands();
+    if (wants("backward")) testLiftBackward();
     std::printf("%s\n", failures == 0 ? "ALL PASSED" : "SOME TESTS FAILED");
     std::fflush(stdout);
     std::_Exit(failures == 0 ? 0 : 1);

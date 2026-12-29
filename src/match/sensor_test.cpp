@@ -1,6 +1,7 @@
 #include "match/sensor_test.hpp"
 #include "mcl/localizer.hpp"
 #include "robot/devices.hpp"
+#include "robot/lift.hpp"
 
 namespace match {
 
@@ -9,6 +10,7 @@ void runSensorTest() {
     mcl::localizer.start(false);
     while (robot::isEnabled()) {
         robot::driveArcade();
+        robot::driveMechanisms();
         pros::delay(10);
     }
     mcl::localizer.stop();

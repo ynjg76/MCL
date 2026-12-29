@@ -27,7 +27,7 @@ printf '%s\0' "${SOURCES[@]}" | xargs -0 -P "$JOBS" -I{} bash -c 'compile "$1"' 
 clang++ "$BUILD"/obj/*.o -o "$BUILD/tests"
 
 GROUPS_TO_RUN=("$@")
-[ $# -gt 0 ] || GROUPS_TO_RUN=(odom mcl dead0 dead1 dead2 dead3 safety tuner gains match touch)
+[ $# -gt 0 ] || GROUPS_TO_RUN=(odom mcl dead0 dead1 dead2 dead3 safety tuner pid gains match touch lift raised backward bands)
 cd "$BUILD"
 pids=()
 for g in "${GROUPS_TO_RUN[@]}"; do ./tests "$g" > "$g.log" 2>&1 & pids+=($!); done

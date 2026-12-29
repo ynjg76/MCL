@@ -54,6 +54,15 @@ void setGains(lemlib::PID& pid, const config::Gains& gains) {
     std::construct_at(&pid, gains.kP, gains.kI, gains.kD, WINDUP_RANGE, true);
 }
 
+config::Gains getGains(const lemlib::PID& pid) {
+    struct Reader : lemlib::PID { // LemLib's gains are protected
+            static config::Gains read(const lemlib::PID& pid) {
+                return {pid.*(&Reader::kP), pid.*(&Reader::kI), pid.*(&Reader::kD)};
+            }
+    };
+    return Reader::read(pid);
+}
+
 void driveArcade() {
     chassis.arcade(controller.get_analog(pros::E_CONTROLLER_ANALOG_LEFT_Y),
                    controller.get_analog(pros::E_CONTROLLER_ANALOG_RIGHT_X));

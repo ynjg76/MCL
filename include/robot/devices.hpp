@@ -17,6 +17,9 @@ void initializeDrive();
 // Replaces a LemLib PID's gains. Only call while no motion is running.
 void setGains(lemlib::PID& pid, const config::Gains& gains);
 
+// The gains a LemLib PID is using right now.
+config::Gains getGains(const lemlib::PID& pid);
+
 // One step of split arcade: left stick drives, right stick turns.
 void driveArcade();
 
