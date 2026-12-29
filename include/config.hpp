@@ -167,8 +167,8 @@ inline constexpr float TOLERANCE = 2; // degrees
 } // namespace lift
 
 namespace claw {
-inline constexpr bool ENABLED = false; // turn on once the claw is built
-inline constexpr char ADI_PORT = 'A'; // MEASURE
+inline constexpr bool ENABLED = true;
+inline constexpr char ADI_PORT = 'A'; // 3-wire port on the brain
 inline constexpr bool CLOSED_WHEN_EXTENDED = true; // MEASURE
 inline constexpr bool STARTS_CLOSED = false; // state the claw takes as soon as the program starts
 } // namespace claw

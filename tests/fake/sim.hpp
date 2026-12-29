@@ -60,6 +60,7 @@ struct World {
         double liftBands = 8; // degrees per second the rubber bands push up near the bottom
         double liftCommand = 0; // degrees per second asked for
         bool liftBraked = false; // holding, not coasting
+        std::map<char, bool> pistons; // by 3-wire port, true = extended
         int touchX = 0, touchY = 0, touchCount = 0;
         std::map<std::pair<int, int>, std::string> screen; // text by (x, y)
         bool textLeftScreen = false;
@@ -199,8 +200,10 @@ class Encoder {
 };
 class DigitalOut {
     public:
-        DigitalOut(char, bool) {}
-        std::int32_t set_value(std::int32_t) const { return 1; }
+        DigitalOut(char port, bool extended) : port(port) { sim::world.pistons[port] = extended; }
+        std::int32_t set_value(std::int32_t extended) const { sim::world.pistons[port] = extended; return 1; }
+    private:
+        char port;
 };
 } // namespace adi
 

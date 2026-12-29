@@ -614,6 +614,22 @@ static void testLiftDriving() {
     check(std::fabs(world.liftAngle - stopped) < 0.5, "STOP keeps it still");
 }
 
+static void testClaw() {
+    std::puts("Claw");
+    robot::setEnabled(false);
+    robot::lift.initialize();
+    check(world.pistons.count('A') && !world.pistons['A'], "the piston on port A stays in when the program opens");
+    holdButtons({pros::E_CONTROLLER_DIGITAL_R1}, 200);
+    check(!world.pistons['A'], "R1 does nothing until the robot is started");
+    robot::setEnabled(true);
+    holdButtons({pros::E_CONTROLLER_DIGITAL_R1}, 200);
+    check(world.pistons['A'] && robot::claw.isClosed(), "R1 closes it, once per press");
+    holdButtons({}, 200);
+    check(world.pistons['A'], "it stays closed after R1 is let go");
+    holdButtons({pros::E_CONTROLLER_DIGITAL_R1}, 200);
+    check(!world.pistons['A'] && !robot::claw.isClosed(), "R1 again opens it");
+}
+
 // Takes about half of full power just to push the rubber bands down.
 static void testLiftStrongBands() {
     world.liftBands = 60;
@@ -664,6 +680,7 @@ int main(int argc, char** argv) {
     if (wants("match")) testMatchFlow();
     if (wants("touch")) testTouch();
     if (wants("lift")) testLiftDriving();
+    if (wants("claw")) testClaw();
     if (wants("raised")) testLiftRaised();
     if (wants("bands")) testLiftStrongBands();
     if (wants("backward")) testLiftBackward();

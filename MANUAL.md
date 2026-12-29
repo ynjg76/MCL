@@ -325,7 +325,7 @@ Hold **L2** to raise the lift and **L1** to lower it. It starts gently and reach
 
 In autons, `robot::lift.moveTo(60)` sends it to 60 degrees and `robot::lift.waitUntilSettled(1500)` waits for it. Those `GAINS` aren't tuned yet.
 
-**Claw:** set its port and `claw::ENABLED = true` once it's built. R1 opens and closes it. If it works backward, flip `CLOSED_WHEN_EXTENDED`.
+**Claw:** the piston is on 3-wire port A of the brain. Press **R1** to close it and again to open it. The top right of the screen shows `open` or `shut`. If those are the wrong way around, set `CLOSED_WHEN_EXTENDED = false` and `STARTS_CLOSED = true` in the `claw` part of `config.hpp`. Change both, or the piston will fire as soon as the program opens.
 
 ---
 
