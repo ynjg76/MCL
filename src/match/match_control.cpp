@@ -1,6 +1,7 @@
 #include "match/match_control.hpp"
 #include <cstdio>
 #include "match/dashboard.hpp"
+#include "match/run_log.hpp"
 #include "mcl/localizer.hpp"
 #include "robot/devices.hpp"
 #include "robot/lift.hpp"
@@ -61,6 +62,7 @@ void MatchControl::prepareRoutine(const Routine& routine) {
     robot::chassis.setBrakeMode(pros::E_MOTOR_BRAKE_BRAKE);
     robot::chassis.setPose(routine.start);
     if (routine.useMcl) mcl::localizer.start();
+    runLog.start(routine.name);
     robot::setEnabled(true);
 }
 
@@ -101,6 +103,7 @@ void MatchControl::updateRunning() {
     if (!outOfTime && !routineDone && !pressed(pros::E_CONTROLLER_DIGITAL_A) && !touch.tapped(STOP)) return;
     ranFor = getSeconds();
     robot::stopEverything();
+    runLog.stop();
     mcl::localizer.stop();
     enter(Phase::LOCKED);
 }
@@ -125,6 +128,7 @@ void MatchControl::updateLocked() {
 }
 
 void MatchControl::enterDriver() {
+    runLog.stop(); // still going if a competition switch ended the program
     mcl::localizer.stop();
     robot::chassis.cancelAllMotions();
     robot::chassis.setBrakeMode(pros::E_MOTOR_BRAKE_COAST);

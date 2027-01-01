@@ -1,5 +1,6 @@
 #include "main.h"
 #include "match/match_control.hpp"
+#include "match/run_log.hpp"
 #include "robot/devices.hpp"
 #include "robot/lift.hpp"
 #include "tuner/autotune.hpp"
@@ -27,5 +28,6 @@ void competition_initialize() {
 
 void disabled() {
     robot::stopEverything();
+    match::runLog.stop();
     competition_initialize();
 }

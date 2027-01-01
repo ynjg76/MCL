@@ -28,7 +28,7 @@ Do the parts in order. Each one depends on the one before it: PID can't fix bad 
 
 **Keep the robot still for about 3 seconds each time the program starts.** The inertial sensor is calibrating, and moving it makes the heading drift.
 
-**You need:** a tape measure, field tiles, a charged battery, and a microSD card (FAT32) for saving PID gains.
+**You need:** a tape measure, field tiles, a charged battery, and a microSD card (FAT32) for saving PID gains and run logs.
 
 ### Directions used everywhere
 
@@ -196,7 +196,7 @@ This matters more than any setting in the code.
 - **One on each side,** facing straight out: front, right, back, left.
 - **Level.** A sensor tilted down sees the floor instead of the wall.
 - **Rigid.** If it can wobble, its readings will too.
-- **Lower than the top of the field wall,** with room to spare.
+- **Well below the top of the field wall,** by 3 inches or more. If the robot tilts 2 degrees, the beam moves about 2 inches up or down at a wall 60 inches away. Over the top, it misses the wall completely.
 - **Clear view.** Nothing on the robot may cross the beam, including the lift, the claw and a held game piece, in any position.
 - **Avoid game piece height** where you can. A game piece in front of a sensor blocks it.
 - **Lenses clean and protected** from hits.
@@ -237,11 +237,22 @@ If both readings are already within about 1/4 inch, leave it alone.
 ### 6.5 Check MCL
 
 1. Put the tracking center at **x = -23.4, y = -46.8**, facing +y. With the red drivers on your left, that's the tile corner one tile left of center and two tiles toward you.
-2. Run **Sensor Test**. **back** and **left** should say `used`, with `sees` close to `expect`. **front** and **right** should say `too far`, which is normal here.
-3. Turn in place to heading **180**. Now **front** and **right** should say `used`.
-4. Drive around slowly. The `MCL` line should stay within an inch or so of the real position.
+2. Run **Sensor Test**. **back** and **left** should say `used`. **front** and **right** should say `too far`, which is normal here. The `MCL` line should match the `odom` line within about half an inch.
+3. Turn in place to heading **180**. Now **front** and **right** should say `used`, and the two lines should still match.
+4. **Check at an angle.** Turn in place to heading **20**, wait 5 seconds, and compare the two lines again. Then do the same at **200**. If one doesn't match, this is the sensor to recheck:
 
-If one sensor is always off by the same amount, recheck its `x`, `y` and `bias`. If all of them are off, recheck the field size.
+| Heading | `y` doesn't match | `x` doesn't match |
+|---|---|---|
+| 20 | back sensor's `x` | left sensor's `y` |
+| 200 | front sensor's `x` | right sensor's `y` |
+
+5. Drive around slowly. The `MCL` line should stay within an inch or so of the real position.
+
+Step 4 finds sensors entered on the wrong side. Squarely facing a wall, a front or back sensor reads the same wherever it sits from left to right, so a wrong `x` doesn't show. At 20 degrees, each inch of mistake moves the `MCL` line by about 0.4 inches.
+
+Compare the two lines, not `sees` with `expect`. MCL shifts its own position to fit the sensors, so `expect` soon matches `sees` even when a sensor is entered wrong.
+
+If the lines already don't match in step 2 or 3, recheck that sensor's position, `scale` and `bias`. If every sensor is off, recheck the field size.
 
 ### 6.6 What "MCL says" means
 
@@ -256,6 +267,32 @@ If one sensor is always off by the same amount, recheck its `x`, `y` and `bias`.
 | `blocked?` | The reading doesn't fit, so probably a robot or game piece |
 
 It's normal for one or two sensors to be ignored at any moment. The rollers, loaders and goals are listed in `WALL_MASKS` and `OBSTACLES`. If your sensors sit clear above or below one of them, you can delete its entry.
+
+### 6.7 Run logs
+
+Every program saves a log to the SD card when it stops: `run001.csv`, `run002.csv` and so on. Driver control isn't logged.
+
+1. Run a program and let it stop, or tap **STOP**.
+2. Wait for **saved run001.csv** on the `MCL` line before turning the brain off. Nothing is saved until then.
+3. Put the card in a computer and open the file in Google Sheets or Excel.
+
+There are 20 rows a second, for up to 3 minutes:
+
+| Column | Meaning |
+|---|---|
+| `seconds` | Time since the program started |
+| `x`, `y`, `heading` | Where the robot thinks it is, including MCL corrections |
+| `mcl x`, `mcl y` | Where MCL thinks it is |
+| `mcl +/- x`, `mcl +/- y` | How unsure MCL is, in inches |
+| `front sees`, `front expect`, `front says` | The same as on the dashboard, for each sensor. Blank means nothing was seen. |
+
+What to look for:
+
+- **`x` or `y` slides while the robot is stopped:** MCL is catching up after a stretch where it couldn't see a wall.
+- **`mcl x` or `mcl y` shifts whenever one sensor starts saying `used`:** check that sensor's position, `scale` and `bias`.
+- **Several sensors say `blocked?` from one moment until the end:** a hit probably moved the robot without the tracking wheels noticing, and MCL can't recover from that by itself.
+
+Sensor columns hold their last values while the robot turns faster than 60 degrees per second. Old logs are never overwritten, so delete them from the card now and then. It stops saving at 999.
 
 ---
 
@@ -355,6 +392,7 @@ In autons, `robot::lift.moveTo(60)` sends it to 60 degrees and `robot::lift.wait
 | Changing PID in `config.hpp` does nothing | Delete `pid.txt` from the SD card |
 | Robot shakes or overshoots at the end of moves | Tune again with cool motors and a charged battery |
 | Position is good at first, then jumps with MCL on | Sensor offsets, field size, or a sensor seeing part of the robot |
+| "run not saved: check SD card" | The card is in, formatted FAT32, and has fewer than 999 logs |
 | MCL line never corrects | Look at `MCL says` for each sensor (6.6) |
 | "Restart the program to get back to the menu" | An auton was stuck when you went to driver control. Restart the program. |
 | Lift won't move | What the top right of the screen says, the rotation sensor's cable, port signs |

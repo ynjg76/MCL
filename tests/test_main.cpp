@@ -1,10 +1,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include "fake/sim.hpp"
 #include "autons.hpp"
 #include "match/dashboard.hpp"
 #include "match/match_control.hpp"
+#include "match/run_log.hpp"
 #include "mcl/localizer.hpp"
 #include "robot/devices.hpp"
 #include "robot/lift.hpp"
@@ -279,6 +281,81 @@ static void testGainStorage() {
     check(!tuner::loadGains(path), "missing file falls back to config.hpp");
 }
 
+// ------------------------------------------------------------------- run log
+static std::vector<std::string> readLines(const std::string& path) {
+    std::vector<std::string> lines;
+    std::ifstream file(path);
+    for (std::string line; std::getline(file, line);) lines.push_back(line);
+    return lines;
+}
+
+static std::vector<std::string> splitRow(const std::string& line) {
+    std::vector<std::string> cells(1);
+    for (const char letter : line) {
+        if (letter == ',') cells.emplace_back();
+        else cells.back() += letter;
+    }
+    return cells;
+}
+
+static void testRunLog() {
+    std::puts("Run log");
+    for (int i = 1; i <= 5; i++) std::remove(("logtest-run00" + std::to_string(i) + ".csv").c_str());
+    static match::RunLog log("logtest-");
+    static match::RunLog noCard("no-such-folder/");
+
+    begin(-24, -46.8, 180);
+    mcl::localizer.start();
+    log.start("Log Test");
+    chassis.moveToPoint(-24, -20, 3000, {.forwards = false}, false);
+    pros::delay(500);
+    check(log.getSavedNumber() == match::RunLog::NOT_SAVED_YET, "nothing is written while the program runs");
+    const lemlib::Pose end = chassis.getPose();
+    log.stop();
+    pros::delay(200);
+    check(log.getSavedNumber() == 1, "it saves when the program stops");
+
+    const std::vector<std::string> lines = readLines("logtest-run001.csv");
+    check(lines.size() > 20 && lines[0] == "program,Log Test", "the file names the program");
+    const std::vector<std::string> header = splitRow(lines.at(1)), last = splitRow(lines.back());
+    check(header.size() == 8 + 3 * config::DISTANCE_SENSORS.size() && header[8] == "front sees", "columns are labeled");
+    const double firstTime = std::stod(splitRow(lines.at(2))[0]);
+    bool isEven = firstTime < 0.15;
+    for (std::size_t i = 2; i < lines.size(); i++) {
+        const std::vector<std::string> row = splitRow(lines[i]);
+        isEven = isEven && row.size() == header.size() && std::fabs(std::stod(row[0]) - firstTime - 0.05 * (i - 2)) < 0.02;
+    }
+    check(isEven, "one full row every 0.05 s");
+    check(std::hypot(std::stod(last[1]) - end.x, std::stod(last[2]) - end.y) < 0.2, "position matches odometry");
+    check(std::fabs(std::stod(last[8]) - world.rayToWall(0)) < 2 && last[10] == "used", "sensor readings match the walls");
+    check(last[14].empty() && last[16] == "too far", "a sensor that sees nothing leaves a blank");
+
+    mcl::localizer.stop();
+    log.start("Second");
+    pros::delay(300);
+    log.start("Third"); // started again without a stop
+    pros::delay(300);
+    log.stop();
+    pros::delay(200);
+    check(log.getSavedNumber() == 3 && readLines("logtest-run002.csv").at(0) == "program,Second" &&
+              readLines("logtest-run003.csv").at(0) == "program,Third",
+          "each run gets its own file");
+    check(readLines("logtest-run001.csv").size() == lines.size(), "older files are left alone");
+    check(splitRow(readLines("logtest-run003.csv").at(2))[4].empty(), "MCL columns are blank when it is off");
+
+    log.start("Long");
+    pros::delay(200000);
+    log.stop();
+    pros::delay(200);
+    check(readLines("logtest-run004.csv").size() == 2 + config::run_log::MAX_ROWS, "a long run stops recording when full");
+
+    noCard.start("No card");
+    pros::delay(300);
+    noCard.stop();
+    pros::delay(200);
+    check(noCard.getSavedNumber() == match::RunLog::FAILED, "no SD card: reported, nothing breaks");
+}
+
 // ------------------------------------------------------------------ PID test
 static bool screenShows(const std::string& text) {
     for (const auto& [position, shown] : world.screen)
@@ -428,6 +505,8 @@ static void testTouch() {
 
     pros::delay(3000);
     check(screenShows("STOPPED"), "it stops by itself when the path is done");
+    check(screenShows("MCL  off") && screenShows("run not saved"), "the screen says when a run could not be saved");
+    check(!textOverlaps(), "no overlapping text after a run");
     tap("MENU");
     tap("Sensor Test");
     tap("START");
@@ -677,6 +756,7 @@ int main(int argc, char** argv) {
     if (wants("tuner")) testTuner();
     if (wants("pid")) testPidTest();
     if (wants("gains")) testGainStorage();
+    if (wants("log")) testRunLog();
     if (wants("match")) testMatchFlow();
     if (wants("touch")) testTouch();
     if (wants("lift")) testLiftDriving();

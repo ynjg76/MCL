@@ -143,6 +143,14 @@ inline constexpr int ALLIANCE_AUTON_MS = 20000;
 inline constexpr int SOLO_CODING_MS = 75000;
 inline constexpr int STOP_MARGIN_MS = 400;
 
+// --------------------------------------------------------------------- run log
+// Every program saves what it saw to the SD card as run001.csv, run002.csv and so on.
+namespace run_log {
+inline constexpr const char* FOLDER = "/usd/";
+inline constexpr int PERIOD_MS = 50;
+inline constexpr int MAX_ROWS = 3600; // 3 minutes
+} // namespace run_log
+
 // ------------------------------------------------------------------ lift and claw
 // Lift angles are degrees on the rotation sensor. 0 = all the way down, positive = up.
 namespace lift {

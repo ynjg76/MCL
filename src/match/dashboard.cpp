@@ -4,6 +4,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <vector>
+#include "match/run_log.hpp"
 #include "match/ui.hpp"
 #include "mcl/localizer.hpp"
 #include "pros/screen.hpp"
@@ -94,7 +95,10 @@ static void drawSensor(std::size_t i) {
 
 static void drawMcl() {
     if (!mcl::localizer.isRunning()) {
-        write(LEFT_EDGE, 40, FULL_WIDTH, "MCL  off");
+        const int saved = runLog.getSavedNumber();
+        if (saved == RunLog::FAILED) write(LEFT_EDGE, 40, FULL_WIDTH, "MCL  off    run not saved: check SD card");
+        else if (saved == RunLog::NOT_SAVED_YET) write(LEFT_EDGE, 40, FULL_WIDTH, "MCL  off");
+        else write(LEFT_EDGE, 40, FULL_WIDTH, "MCL  off    saved run%03d.csv", saved);
         return;
     }
     const mcl::Status status = mcl::localizer.getStatus();
